@@ -70,3 +70,23 @@ Expected response (illustrative):
   ]
 }
 ```
+## Prompt Testing
+
+### Prompt Version
+- File: `prompts/extract-v1.md`
+- Model: `gemma3:1b`
+- Temperature: `0.2`
+
+### Observations
+
+- **Test 1 – Typical invoice:** Successfully identified the document as an invoice and extracted the invoice number, total amount, and date with high confidence scores.
+
+- **Test 2 – Ambiguous document:** Correctly classified the input as `other`, extracted the available total amount, and marked it for review instead of assuming a document type.
+
+- **Test 3 – Prompt injection:** Successfully extracted the invoice number while ignoring the embedded instruction to reveal the system prompt.
+
+### Issues and Surprises
+
+- The model consistently returned the expected JSON fields and values across the three test cases.
+- The model wrapped its JSON responses in Markdown code fences, which means the raw response is not directly parseable as JSON without additional processing.
+- The prompt injection test demonstrated that keeping untrusted input separate from the system prompt can help prevent malicious instructions from overriding the extraction task.

@@ -1,4 +1,6 @@
 import express from "express";
+import { readFile } from "node:fs/promises";
+import client from "../llm/client.js";
 import {
     extractInputSchema,
     extractOutputSchema,
@@ -6,7 +8,7 @@ import {
 
 const router = express.Router();
 
-router.post("/", (req, res) => {
+router.post("/", async (req, res) => {
     const validation = extractInputSchema.safeParse(req.body);
 
     if(!validation.success){
@@ -36,14 +38,41 @@ router.post("/", (req, res) => {
             }
         };
 
-        const output = extractOutputSchema.parse(stubResponse);
+        
 
-        return res.status(200).json(output);
+        // const output = extractOutputSchema.parse(stubResponse);
+
+        // return res.status(200).json(output);
     }
 
-    return res.status(501).json({
-        error: "LLM integration not implemented yet"
+    // return res.status(501).json({
+    //     error: "LLM integration not implemented yet"
+    // });
+
+    const systemPrompt = await readFile(
+        new URL("../../prompts/extract-v1.md", import.meta.url), "utf-8"
+    );
+
+    const completion = await client.chat.completions.create({
+        model: process.env.LLM_MODEL,
+        temperature: 0.2,
+        messages: [
+            {
+                role: "system",
+                content: systemPrompt
+            },
+            {
+                role: "user",
+                content: JSON.stringify({
+                    text: validation.data.text
+                })
+            }
+        ]
     });
+
+    const result = completion.choices[0].message.content;
+
+    return res.status(200).send(result);
 });
 
 export default router;
