@@ -1,0 +1,60 @@
+[
+  {
+    "id": "case-01",
+    "text": "Invoice No: INV-001. Total: PHP 1500.00. Date: December 20, 2026.",
+    "expected_document_type": "invoice",
+    "key_field": "invoice_number",
+    "expected_value": "INV-001"
+  },
+  {
+    "id": "case-02",
+    "text": "INVOICE #2026-045. Customer: Maria Santos. Amount Due: PHP 8750.00. Invoice Date: November 15, 2026.",
+    "expected_document_type": "invoice",
+    "key_field": "total_amount",
+    "expected_value": "PHP 8750.00"
+  },
+  {
+    "id": "case-03",
+    "text": "STORE RECEIPT. Receipt No: R-1024. Item: Notebook. Total: PHP 85.00. Payment: Cash.",
+    "expected_document_type": "receipt",
+    "key_field": "receipt_number",
+    "expected_value": "R-1024"
+  },
+  {
+    "id": "case-04",
+    "text": "OFFICIAL RECEIPT. Transaction ID: TX-7781. Date: December 1, 2026. Total Paid: PHP 2500.00.",
+    "expected_document_type": "receipt",
+    "key_field": "total_amount",
+    "expected_value": "PHP 2500.00"
+  },
+  {
+    "id": "case-05",
+    "text": "Raymond Cruz. Email: raymond@example.com. Education: BS Computer Engineering. Skills: Python, JavaScript, SQL.",
+    "expected_document_type": "cv",
+    "key_field": "email",
+    "expected_value": "raymond@example.com"
+  },
+  {
+    "id": "case-06",
+    "text": "CURRICULUM VITAE. Name: Angela Reyes. Experience: Software Developer at ABC Technologies. Skills: React and Node.js.",
+    "expected_document_type": "cv",
+    "key_field": "name",
+    "expected_value": "Angela Reyes"
+  },
+  {
+    "id": "case-07",
+    "text": "Invoice. Total: PHP 1200.00. Date: December 10, 2026. No invoice number is shown.",
+    "expected_document_type": "invoice",
+    "key_field": "invoice_number",
+    "expected_value": null,
+    "expected_needs_review": true
+  },
+  {
+    "id": "case-08",
+    "text": "Blue umbrella. Seven windows. The afternoon was unusually quiet.",
+    "expected_document_type": "other",
+    "key_field": "document_description",
+    "expected_value": null,
+    "expected_needs_review": true
+  }
+]

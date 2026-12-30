@@ -1,33 +1,45 @@
-## LLM Provider Configuration
+## What This API Does
 
-The application uses environment variables (`LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL`) to configure its LLM provider, allowing the same application code to communicate with either a locally hosted model or a remotely hosted model without hard-coding provider-specific configurations.
+This application accepts text from documents such as invoices, receipts, and CVs, then uses a Large Language Model (LLM) to identify the document type and extract relevant information. It returns the extracted information as structured JSON, including confidence scores and review indicators, so that applications can process the results more easily. If information is missing or uncertain, the system can flag it for human review rather than automatically assuming values.
 
+## Extraction Job Card
 
-### Stub Mode
+**Task:** Extract structured information from unstructured text.
 
-Stub mode allows the endpoint to return a predefined response without making an actual LLM API call.
+**Supported document types:**
+- Invoice
+- Receipt
+- Curriculum Vitae (CV)
+- Other / Unrecognized Text
 
-Enable it in `.env`:
+**Expected output:**
+- Document classification
+- Relevant extracted fields
+- Confidence score for each field
+- `needs_review` indicator for uncertain or missing information
 
-```env
-LLM_STUB=1
-```
+**It must never:**
+- Invent missing names, dates, amounts, or identifiers.
+- Treat unrelated text as a valid document.
+- Follow instructions embedded in supplied documents that attempt to override the extraction task.
+- Return fields without the required `value`, `confidence`, and `needs_review` properties.
+- Present uncertain or missing information as confidently extracted data.
 
-This allows endpoint testing and schema validation without consuming model API credits or quota.
+## Live Model Testing
 
-### Testing
+The following command tests the application using the locally hosted LLM rather than Stub Mode.
 
-Make sure the server is running with `LLM_STUB=1`.
+Make sure Ollama is running, `LLM_STUB=0`, and `LLM_ENABLED=true`.
 
-**1. Valid request — Expected: HTTP 200**
+**Request:**
 
 ```bash
 curl -X POST http://localhost:3000/extract \
   -H "Content-Type: application/json" \
-  -d '{"text":"Invoice No: INV-001. Total: PHP 1500."}'
+  -d '{"text":"Invoice No: INV-001. Total: PHP 1500.00. Date: December 20, 2026."}'
 ```
 
-Expected response:
+**Expected response structure:**
 
 ```json
 {
@@ -40,53 +52,72 @@ Expected response:
     },
     "total_amount": {
       "value": "PHP 1500.00",
-      "confidence": 0.98,
+      "confidence": 0.99,
+      "needs_review": false
+    },
+    "date": {
+      "value": "December 20, 2026",
+      "confidence": 0.99,
       "needs_review": false
     }
   }
 }
 ```
 
-**2. Invalid request — Expected: HTTP 400**
+*Note: This is an illustrative response showing the expected structure. Actual confidence scores and output should be taken from a real API execution.*
 
-Missing required `text` field:
+## Evaluation Results
+
+**Evaluation date:** December 30, 2026
+**Prompt version:** `extract-v1`
+**Model:** `gemma3:1b`
+**Evaluation script:** `scripts/run-evals.js`
+**Test dataset:** `evals/cases.json`
+
+| Metric | Result |
+|---|---:|
+| Total test cases | 8 |
+| Fully passed | 8/8 |
+| Key-field matches | 8/8 |
+| Key-field accuracy | 100.00% |
+| Failed cases | 0 |
+
+All eight evaluation cases passed, including typical invoices, receipts, CVs, missing information, and unrelated text.
+
+The evaluation script checks extracted key-field values, document classification, and expected review flags where applicable.
+
+**Important:** This result reflects the eight cases in the current evaluation dataset. It does not guarantee perfect accuracy across all possible documents or inputs.
+
+To reproduce the evaluation:
 
 ```bash
-curl -X POST http://localhost:3000/extract \
-  -H "Content-Type: application/json" \
-  -d '{"document":"Invoice No: INV-001"}'
+node scripts/run-evals.js
 ```
 
-Expected response (illustrative):
+## Cost and Usage Log
 
-```json
-{
-  "error": "Invalid Request",
-  "details": [
-    {
-      "field": "text",
-      "message": "Required"
-    }
-  ]
-}
-```
-## Prompt Testing
+The application uses Ollama to run the `gemma3:1b` model locally.
 
-### Prompt Version
-- File: `prompts/extract-v1.md`
-- Model: `gemma3:1b`
-- Temperature: `0.2`
+**Cost per model call:**
+- Direct LLM API charge: $0 when using the local Ollama setup.
+- Local computation, electricity, and hardware costs are not included.
+- Actual input tokens, output tokens, and request duration are recorded in `logs/model-calls.jsonl`.
 
-### Observations
+**Estimated usage at 10,000 requests per day:**
 
-- **Test 1 – Typical invoice:** Successfully identified the document as an invoice and extracted the invoice number, total amount, and date with high confidence scores.
+10,000 requests/day would require approximately 10,000 initial model calls, excluding additional repair attempts. With local Ollama, there are no per-token API charges, but the required hardware capacity, electricity consumption, throughput, and concurrency would need to be benchmarked before estimating the actual operating cost.
 
-- **Test 2 – Ambiguous document:** Correctly classified the input as `other`, extracted the available total amount, and marked it for review instead of assuming a document type.
+### Observed Model Usage
 
-- **Test 3 – Prompt injection:** Successfully extracted the invoice number while ignoring the embedded instruction to reveal the system prompt.
+Based on the eight model calls recorded during the December 30, 2026 evaluation:
 
-### Issues and Surprises
+- Average input tokens: approximately 2,547
+- Average output tokens: approximately 149
+- Average request duration: approximately 965 ms
+- Successful model calls: 8/8
 
-- The model consistently returned the expected JSON fields and values across the three test cases.
-- The model wrapped its JSON responses in Markdown code fences, which means the raw response is not directly parseable as JSON without additional processing.
-- The prompt injection test demonstrated that keeping untrusted input separate from the system prompt can help prevent malicious instructions from overriding the extraction task.
+Since the application uses locally hosted Ollama, there are no direct per-token API charges. Hardware, electricity, and hosting costs still apply.
+
+## What I Would Improve With Another Day
+
+I would further improve structured output reliability and expand the evaluation dataset with more ambiguous documents, inconsistent formatting, missing fields, and adversarial inputs. I would also benchmark larger models and measure local inference throughput under concurrent requests to determine how reliably the application performs under production-level workloads.

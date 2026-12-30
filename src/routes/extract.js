@@ -133,7 +133,7 @@ router.post("/", async (req, res) => {
                     content: JSON.stringify({
                         broken_output: rawOutput,
                         validation_error: firstError.message,
-                        instruction: "Your previous answer was rejected for this reason. Return only corrected JSON matching the schema. Do not include Markdown code fences or explanations."
+                        instruction: "Your previous JSON response failed schema validation. Correct EVERY field object. Each field must contain exactly three properties: value, confidence, and needs_review. Preserve all correctly extracted values. Do not omit metadata from any field, especially skills. Return only valid JSON without Markdown code fences or explanations."
                     })
                 }
             ];
