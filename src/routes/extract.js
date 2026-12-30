@@ -1,6 +1,6 @@
 import express from "express";
 import { readFile,appendFile, mkdir } from "node:fs/promises";
-import client from "../llm/client.js";
+import { callModelWithRetry } from "../llm/retry.js";
 import {
     extractInputSchema,
     extractOutputSchema,
@@ -34,15 +34,15 @@ function validateModelResponse(rawOutput) {
     return validation.data
 };
 
-async function callModel(messages) {
-    const completion = await client.chat.completions.create({
-       model: process.env.LLM_MODEL,
-       temperature: 0.2,
-       messages 
-    });
+// async function callModel(messages) {
+//     const completion = await client.chat.completions.create({
+//        model: process.env.LLM_MODEL,
+//        temperature: 0.2,
+//        messages 
+//     });
 
-    return completion.choices[0].message.content ?? "";
-};
+//     return completion.choices[0].message.content ?? "";
+// };
 
 router.post("/", async (req, res) => {
     const inputValidation = extractInputSchema.safeParse(req.body);
@@ -54,6 +54,12 @@ router.post("/", async (req, res) => {
                 field: issue.path.join(".") || "body",
                 message: issue.message
             }))
+        });
+    }
+
+    if (process.env.LLM_ENABLED !== "true") {
+        return res.status(503).json({
+            error: "AI extraction is currently disabled"
         });
     }
 
@@ -104,7 +110,13 @@ router.post("/", async (req, res) => {
             }
         ]
 
-        let rawOutput = await callModel(originalMessages);
+        const completion = await callModelWithRetry(originalMessages, {
+            isRepair: false,
+            promptVersion: "extract-v1"
+        });
+
+        let rawOutput = completion.choices[0].message.content ?? "";
+
         let validatedOutput;
 
         try {
@@ -126,7 +138,15 @@ router.post("/", async (req, res) => {
                 }
             ];
 
-            rawOutput = await callModel(repairMessages);
+            const repairCompletion = await callModelWithRetry(
+                repairMessages,
+                {
+                    isRepair: true,
+                    promptVersion: "extract-v1"
+                }
+            );
+
+            rawOutput = repairCompletion.choices[0].message.content ?? "";
 
             try {
                 validatedOutput = validateModelResponse(rawOutput);
@@ -160,9 +180,43 @@ router.post("/", async (req, res) => {
         } catch (error) {
             console.error("Extraction error: ", error.message);
 
+            if (
+                error.name === "APIConnectionTimeoutError" ||
+                error.code === "ETIMEOUT"
+            ) {
+                return res.status(504).json({
+                    error: "AI Provider took too long to respond. Please try again."
+                });
+            }
+
+            if (error.status === 401 || error.status === 403) {
+                return res.status(502).json({
+                    error: "AI Provider authentication failed. Check your API credentials."
+                });
+            }
+
+            if (error.status === 400) {
+                return res.status(502).json({
+                    error: "The AI provider rejected the request."
+                });
+            }
+
+            if (error.status === 429) {
+                return res.status(503).json({
+                    error: "The AI provider is currently rate-limiting requests. Please try again later."
+                });
+            }
+
+            if (error.status >= 500 && error.status <= 599) {
+                return res.status(502).json({
+                    error: "The AI provider is temporarily unavailable."
+                });
+            }
+
             return res.status(502).json({
-                error: "Unable to process extraction request."
+                error: "Unable to process the extraction request."
             });
+
         }
     }
 );
